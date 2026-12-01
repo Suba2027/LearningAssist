@@ -28,7 +28,7 @@ const fileFilter = (req, file, cb) => {
     cb(null, true);
   }
   else{
-    cb(new Error('Only PDF files are allowed!'),flase);
+    cb(new Error('Only PDF files are allowed!'),false);
   }
 };
 //configure multer

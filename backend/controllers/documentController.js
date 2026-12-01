@@ -5,7 +5,16 @@ import {extractTextFromPDF } from '../utils/pdfParser.js';
 import {chunkText} from '../utils/textChunker.js';
 import fs from 'fs/promises';
 import mongoose from "mongoose";
+import path from 'path';
+import { fileURLToPath } from 'url';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const uploadDir = path.join(
+  __dirname,
+  '../uploads/documents'
+);
 //desc upload pdf doc
 //@route POST /api/documents/upload
 //@access Private
@@ -32,7 +41,7 @@ if (!title) {
 }
 
     //construct the url for the uploaded file
-    const baseUrl =`http://localhost:${process.env.PORT || 8000}`;
+    const baseUrl =process.env.BACKEND_URL;
     const fileUrl = `${baseUrl}/uploads/documents/${req.file.filename}`;
 
     //create doc record
@@ -202,8 +211,16 @@ export const deleteDocument=async(req, res,next)=>{
 }
 
 // Delete file from filesystem
-await fs.unlink(document.filePath).catch(() => {});
+try {
+  const fileUrl = new URL(document.filePath);
+  const storedFileName = path.basename(fileUrl.pathname);
 
+  await fs.unlink(path.join(uploadDir, storedFileName));
+} catch (error) {
+  if (error.code !== 'ENOENT') {
+    console.error('File deletion failed:', error.message);
+  }
+}
 // Delete document
 await document.deleteOne();
 

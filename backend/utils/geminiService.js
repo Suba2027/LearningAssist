@@ -30,7 +30,7 @@ ${text.substring(0, 15000)}`;
 
 try{
 const response = await ai.models.generateContent({
-  model: "gemini-2.5-flash-lite",
+  model: "gemini-3.5-flash-lite",
   contents: prompt,
 });
 
@@ -94,7 +94,7 @@ ${text.substring(0, 15000)}`;
 
 try {
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash-lite",
+    model: "gemini-3.5-flash-lite",
     contents: prompt,
   });
 
@@ -151,7 +151,7 @@ export const generateSummary = async (text) => {
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       contents: prompt,
     });
     const generatedText = response.text;
@@ -184,7 +184,7 @@ export const chatWithContext = async (question, chunks) => {
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       contents: prompt,
     });
     const generatedText = response.text;
@@ -211,7 +211,7 @@ ${context.substring(0, 10000)}`;
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
+      model: "gemini-3.5-flash-lite",
       contents: prompt,
     });
     const generatedText = response.text;

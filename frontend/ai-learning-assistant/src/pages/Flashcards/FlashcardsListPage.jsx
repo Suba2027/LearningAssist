@@ -17,7 +17,7 @@ const FlashcardsListPage = () => {
 
         console.log("fetchFlashcardSets___", response.data);
 
-        setFlashcardSets(response.data);
+        setFlashcardSets(response.data.filter((set) => set.documentId));
       } catch (error) {
         toast.error('Failed to fetch flashcard sets.');
         console.error(error);

@@ -125,6 +125,8 @@ const renderFlashcardContent = () => {
       />
     );
   }
+    const currentCard = flashcards[currentCardIndex];
+
 return (
   <div className="flex flex-col items-center space-y-6">
     <div className="w-full max-w-md">

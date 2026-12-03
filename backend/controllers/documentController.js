@@ -7,95 +7,75 @@ import fs from 'fs/promises';
 import mongoose from "mongoose";
 import path from 'path';
 import { fileURLToPath } from 'url';
+import cloudinary from '../config/cloudinary.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
-const uploadDir = path.join(
-  __dirname,
-  '../uploads/documents'
-);
 //desc upload pdf doc
 //@route POST /api/documents/upload
 //@access Private
-export const uploadDocument = async(req, res, next)=>{
-    try{
-  if (!req.file) {
-    return res.status(400).json({
-    success: false,
-    error: 'Please upload a PDF file',
-    statusCode: 400
-  });
-}
+export const uploadDocument = async (req, res, next) => {
+  let publicId;
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false, error: 'Please upload a PDF file', statusCode: 400
+      });
+    }
 
-const { title } = req.body;
+    const { title } = req.body;
+    if (!title) {
+      await fs.unlink(req.file.path);
+      return res.status(400).json({
+        success: false, error: 'Please provide a document title', statusCode: 400
+      });
+    }
 
-if (!title) {
-  // Delete uploaded file if no title provided
-  await fs.unlink(req.file.path);
-  return res.status(400).json({
-    success: false,
-    error: 'Please provide a document title',
-    statusCode: 400
-  });
-}
+    // Upload to permanent storage
+    const result = await cloudinary.uploader.upload(req.file.path, {
+      resource_type: 'image', // Cloudinary accepts PDFs under this type
+      folder: 'documents',
+    });
+    publicId = result.public_id;
 
-    //construct the url for the uploaded file
-    const baseUrl =process.env.BACKEND_URL;
-    const fileUrl = `${baseUrl}/uploads/documents/${req.file.filename}`;
+    const document = await Document.create({
+      userId: req.user._id,
+      title,
+      fileName: req.file.originalname,
+      filePath: result.secure_url,
+      fileSize: req.file.size,
+      status: 'processing'
+    });
 
-    //create doc record
-    const document =await Document.create({
-        userId: req.user._id,
-        title,
-        fileName: req.file.originalname,
-        filePath: fileUrl, // Store the URL instead of the local path
-        fileSize: req.file.size,
-        status: 'processing'
-});
-
-// Process PDF in background (in production, use a queue like Bull)
     processPDF(document._id, req.file.path).catch(err => {
-        console.error('PDF processing error:', err);
+      console.error('PDF processing error:', err);
     });
 
     res.status(201).json({
-        success: true,
-        data: document,
-        message: 'Document uploaded successfully. Processing in progress...'
+      success: true,
+      data: document,
+      message: 'Document uploaded successfully. Processing in progress...'
     });
-
-    }catch(error){
-        //clean up file on error
-        if(req.file){
-            await fs.unlink(req.file.path).catch(()=>{});
-        }
-        next(error);
-    }
+  } catch (error) {
+    if (req.file) await fs.unlink(req.file.path).catch(() => {});
+    if (publicId) await cloudinary.uploader.destroy(publicId).catch(() => {});
+    next(error);
+  }
 };
 
-//helper func to process pdf
-const processPDF= async (documentId, filePath)=>{
-    try{
-        const {text } =await extractTextFromPDF(filePath);
-        //create chunks
-        const chunks =chunkText(text, 500,50);
+const processPDF = async (documentId, filePath) => {
+  try {
+    const { text } = await extractTextFromPDF(filePath);
+    const chunks = chunkText(text, 500, 50);
 
-        //update document
-        await Document.findByIdAndUpdate(documentId, {
-            extractedText: text,
-            chunks: chunks,
-            status:'ready'
-        });
-
-        console.log(`Document ${documentId} processed successfully`);
-    }catch(error){
-        console.error(`Error processing document ${documentId}:`,error);
-
-        await Document.findByIdAndUpdate(documentId, {
-            status:'failed'
-        });
-    }
+    await Document.findByIdAndUpdate(documentId, {
+      extractedText: text, chunks, status: 'ready'
+    });
+  } catch (error) {
+    console.error(`Error processing document ${documentId}:`, error);
+    await Document.findByIdAndUpdate(documentId, { status: 'failed' });
+  } finally {
+    await fs.unlink(filePath).catch(() => {}); // remove temporary copy
+  }
 };
 
 //get all user doc
@@ -195,41 +175,41 @@ res.status(200).json({
 //Delete doc
 //route DELETE/api/documents/:id
 //access Private
-export const deleteDocument=async(req, res,next)=>{
-    try{
-        const document = await Document.findOne({
-            _id: req.params.id,
-            userId: req.user._id
-        });
+//Delete doc
+//route DELETE/api/documents/:id
+//access Private
+export const deleteDocument = async (req, res, next) => {
+  try {
+    const document = await Document.findOne({
+      _id: req.params.id,
+      userId: req.user._id
+    });
 
     if (!document) {
-        return res.status(404).json({
-            success: false,
-            error: 'Document not found',
-            statusCode: 404
-  });
-}
+      return res.status(404).json({
+        success: false,
+        error: 'Document not found',
+        statusCode: 404
+      });
+    }
 
-// Delete file from filesystem
-try {
-  const fileUrl = new URL(document.filePath);
-  const storedFileName = path.basename(fileUrl.pathname);
+    // Delete file from Cloudinary
+    try {
+      const match = new URL(document.filePath).pathname
+        .match(/\/upload\/(?:v\d+\/)?(.+)\.pdf$/);
+      if (match) await cloudinary.uploader.destroy(match[1]);
+    } catch (error) {
+      console.error('File deletion failed:', error.message);
+    }
 
-  await fs.unlink(path.join(uploadDir, storedFileName));
-} catch (error) {
-  if (error.code !== 'ENOENT') {
-    console.error('File deletion failed:', error.message);
+    // Delete the database record
+    await document.deleteOne();
+
+    res.status(200).json({
+      success: true,
+      message: 'Document deleted successfully'
+    });
+  } catch (error) {
+    next(error);
   }
-}
-// Delete document
-await document.deleteOne();
-
-res.status(200).json({
-  success: true,
-  message: 'Document deleted successfully'
-});
-}  catch(error){
-        next(error);
-    }        
 };
-
